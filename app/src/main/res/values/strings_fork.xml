@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This fork only: Plume's releases are announced, never installed. -->
+<resources>
+    <string name="fork_update_row">Plume %1$s is out: update the fork</string>
+    <string name="fork_update_toast">Plume %1$s is out. Merge it into the Hue fork to get it.</string>
+</resources>

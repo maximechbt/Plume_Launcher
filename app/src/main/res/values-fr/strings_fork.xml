@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fork_update_row">Plume %1$s est sortie : mettez à jour le fork</string>
+    <string name="fork_update_toast">Plume %1$s est sortie. Intégrez-la au fork Hue pour l\'avoir.</string>
+</resources>

@@ -5,8 +5,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Bluetooth on Cue: headphones and controllers connecting. Android 12+ asks the user first. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- In-app updates from GitHub releases. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- No REQUEST_INSTALL_PACKAGES in this fork: Plume's releases must never replace it (see FORK.md). -->
     <!-- Uninstall an app from its hold menu. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Lets us read every app's Watch Next entries (same permission Projectivy uses). -->

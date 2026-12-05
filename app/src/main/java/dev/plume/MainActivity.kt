@@ -6780,7 +6780,7 @@ class MainActivity : Activity() {
                 val ver = availableUpdate()
                 if (ver != null && (force || prefs.getString("upd_told", null) != ver)) {
                     prefs.edit().putString("upd_told", ver).apply()
-                    if (!force) toast(getString(R.string.update_available_toast, ver), long = true)
+                    if (!force) toast(getString(R.string.fork_update_toast, ver), long = true)
                 } else if (force) {
                     toast(if (latest == null) getString(R.string.update_check_failed) else getString(R.string.up_to_date_toast))
                 }
@@ -6998,7 +6998,8 @@ class MainActivity : Activity() {
         updateBadge()
         val ver = availableUpdate()
         showPage(getString(R.string.whats_new_title, myVersion()), listOf(
-            if (ver != null) page(getString(R.string.install_update, ver)) { installUpdate(ver) }
+            // This fork never installs Plume's releases (they would replace Hue Sync): it only says one is out.
+            if (ver != null) page(getString(R.string.fork_update_row, ver)) { checkUpdate(force = true) }
             else page(getString(R.string.check_updates)) { checkUpdate(force = true) },
         ), back = { renderSettings(R.string.updates) })
         // Focusable, lit on focus, so Down walks through notes longer than the panel and it scrolls along.
@@ -8352,7 +8353,7 @@ class MainActivity : Activity() {
             60 to R.string.every_60, 1440 to R.string.every_1440, 10080 to R.string.wall_every_week, 43200 to R.string.wall_every_30_days,
         )
         const val CHOSEN = "✓"
-        const val REPO = "maximechbt/Plume_Launcher" // this fork: updates come from its releases, signed with its key
+        const val REPO = "aradhyas8/Plume_Launcher"
         const val UPDATE_STATUS = "dev.plume.UPDATE_STATUS"
         const val WRITE_EPG ="com.android.providers.tv.permission.WRITE_EPG_DATA"
         const val TV_SETTINGS = "com.android.tv.settings"

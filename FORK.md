@@ -15,7 +15,12 @@ The one dependency is BouncyCastle, for DTLS.
 ## Versions
 
 Plume's version plus a fourth number for the fork: Plume 1.8 → `1.8.0.1`, `1.8.0.2`… Plume 1.9 → `1.9.0.1`.
-`versionCode` is Plume's × 100 plus that number (11 → 1101). In-app updates read this fork's releases.
+`versionCode` is Plume's × 100 plus that number (11 → 1101).
+
+The TV still checks Plume's releases and says when one is out (a toast, a dot on Plume settings, a line in Updates),
+but it can't install one: the install button is gone and the app has no permission to install APKs. Take the
+release into the fork (below), then install the fork's APK over ADB:
+`adb install -r app/build/outputs/apk/release/app-release.apk`.
 
 ## Taking a new Plume release
 
