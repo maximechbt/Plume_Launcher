@@ -39,13 +39,16 @@ internal class Plex(private val prefs: SharedPreferences) {
     /** A new sign-in code to type at plex.tv/link, as (pin id, code). */
     fun pin(): Pair<Long, String> = get("https://plex.tv/api/v2/pins?strong=false", "POST").let { it.getLong("id") to it.getString("code") }
 
-    /** Once the code was typed: finds the user's server and saves it. False while the code is still waiting. */
-    fun finish(pin: Long): Boolean {
+    /** Once the code was typed ([linked] then runs): finds the user's server and saves it. False while the code is still waiting. */
+    fun finish(pin: Long, linked: () -> Unit): Boolean {
         val token = get("https://plex.tv/api/v2/pins/$pin").optString("authToken").takeIf { it.isNotEmpty() && it != "null" } ?: return false
+        linked()
         val list = JSONArray(URL("https://plex.tv/api/v2/resources?includeHttps=1").openConnection().let { c ->
             c.setRequestProperty("Accept", "application/json")
             c.setRequestProperty("X-Plex-Client-Identifier", client)
             c.setRequestProperty("X-Plex-Token", token)
+            c.connectTimeout = 5_000
+            c.readTimeout = 5_000
             c.getInputStream().bufferedReader().use { it.readText() }
         })
         val servers = (0 until list.length()).map { list.getJSONObject(it) }

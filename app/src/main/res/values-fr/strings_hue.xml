@@ -26,4 +26,5 @@
     <string name="plex_forget">Déconnecter</string>
     <string name="plex_link">Sur un téléphone ou un ordinateur, ouvrez plex.tv/link et saisissez ce code :</string>
     <string name="plex_failed">Connexion à Plex impossible. Vérifiez que votre serveur est allumé.</string>
+    <string name="plex_finding">Code accepté. Recherche de votre serveur Plex…</string>
 </resources>

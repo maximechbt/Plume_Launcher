@@ -6884,7 +6884,7 @@ class MainActivity : Activity() {
                     if (plexJob == job) homePopup(0, "Plex", getString(R.string.plex_link), label(code, 40f).apply { gravity = Gravity.CENTER }, cancel)
                 }
                 val until = SystemClock.elapsedRealtime() + 10 * 60_000
-                while (plexJob == job && !plex.finish(pin) && SystemClock.elapsedRealtime() < until) Thread.sleep(2_000)
+                while (plexJob == job && !plex.finish(pin) { ui.post { if (plexJob == job) homePopup(0, "Plex", getString(R.string.plex_finding), null, cancel) } } && SystemClock.elapsedRealtime() < until) Thread.sleep(2_000)
                 if (plex.connected) null else R.string.plex_failed
             } catch (e: Exception) {
                 android.util.Log.w("Plume", "plex sign-in failed", e)

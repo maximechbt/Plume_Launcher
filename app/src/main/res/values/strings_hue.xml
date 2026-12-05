@@ -27,4 +27,5 @@
     <string name="plex_forget">Disconnect</string>
     <string name="plex_link">On a phone or a computer, open plex.tv/link and enter this code:</string>
     <string name="plex_failed">Could not connect to Plex. Check that your server is on.</string>
+    <string name="plex_finding">Code accepted. Looking for your Plex server…</string>
 </resources>
