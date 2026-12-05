@@ -538,6 +538,7 @@ class MainActivity : Activity() {
             setOnLongClickListener { if (!holdFired) fireHold(this); true } // hold OK: edit the bar
         }
         isl.setUp()
+        prefs.registerOnSharedPreferenceChangeListener(hueSwitched)
         if (allAppsIntent(intent) || intent.getBooleanExtra(Remap.OPEN_RECENT_APPS, false) || fakeSetup(intent)) {
             // An explicit drawer request takes priority over setup and update cards.
         } else if (prefs.getBoolean("reopen_settings", false)) {
@@ -700,6 +701,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        prefs.unregisterOnSharedPreferenceChangeListener(hueSwitched)
         cueAdbDialog?.dismiss()
         cancelCueAdb()
         unregisterReceiver(unlockReceiver)
@@ -6804,6 +6806,9 @@ class MainActivity : Activity() {
 
     private var hueJob = 0 // a new pairing, or Cancel, makes the running one give up
     private var hueAsking = false // Android's capture prompt is open
+
+    /** The sync service turns itself on when the TV wakes, after the home screen has drawn the bulb: redraw it then. */
+    private val hueSwitched = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "hue_on") showHueButton() }
 
     private fun hueReady() = prefs.getString("hue_user", null) != null && prefs.getString("hue_area", null) != null
     private fun hueOn() = prefs.getBoolean("hue_on", false) && hueReady()
