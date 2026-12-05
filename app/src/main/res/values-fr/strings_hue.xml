@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hue_sync">Hue Sync</string>
+    <string name="hue_help">Vos lumières Hue suivent les couleurs de l\'écran, dans toutes les apps. Netflix, Disney+ et les autres apps protégées apparaissent en noir à la capture : les lumières restent éteintes avec elles.</string>
+    <string name="hue_bridge">Bridge Hue</string>
+    <string name="hue_connect">Connecter</string>
+    <string name="hue_area">Zone de divertissement</string>
+    <string name="hue_pick">Choisir</string>
+    <string name="hue_lights">%d lumières</string>
+    <string name="hue_capture">Démarrer sans confirmation</string>
+    <string name="hue_capture_on">Autorisé</string>
+    <string name="hue_capture_off">Autoriser via ADB</string>
+    <string name="hue_capture_done">Hue Sync démarre maintenant sans confirmation.</string>
+    <string name="hue_forget">Oublier le bridge</string>
+    <string name="hue_searching">Recherche de votre bridge Hue…</string>
+    <string name="hue_press">Appuyez sur le bouton rond sur le dessus du bridge Hue.</string>
+    <string name="hue_not_found">Aucun bridge Hue trouvé sur ce réseau.</string>
+    <string name="hue_failed">Impossible de joindre le bridge Hue. Vérifiez qu\'il est sur le même réseau.</string>
+    <string name="hue_no_area">Ce bridge n\'a pas encore de zone de divertissement. Créez-en une dans l\'app Hue : Paramètres › Zones de divertissement.</string>
+    <string name="hue_bright">Luminosité</string>
+    <string name="hue_speed">Réactivité</string>
+    <string name="hue_speed_soft">Douce</string>
+    <string name="hue_speed_normal">Normale</string>
+    <string name="hue_speed_fast">Rapide</string>
+</resources>

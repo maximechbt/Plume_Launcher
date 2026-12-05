@@ -49,6 +49,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.TransitionDrawable
 import android.media.MediaMetadata
+import android.media.projection.MediaProjectionManager
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
@@ -506,6 +507,7 @@ class MainActivity : Activity() {
         // Top bar: network, All apps, Android settings, launcher settings. Round, lit on focus.
         for ((id, action) in listOf<Pair<Int, () -> Unit>>(
             R.id.wifi to { unlock { openSettings(Settings.ACTION_WIFI_SETTINGS) } },
+            R.id.hueButton to { if (hueReady()) flipHue() else unlock { openLauncherSettings(R.string.hue_sync); showHue() } },
             R.id.sourcesButton to { showSources(findViewById(R.id.sourcesButton)) },
             R.id.allAppsButton to { openAllApps() },
             R.id.systemSettings to { unlock { openSettings(Settings.ACTION_SETTINGS) } },
@@ -594,6 +596,8 @@ class MainActivity : Activity() {
         openedFrom?.get()?.let { tile -> ui.post { if (tile.isAttachedToWindow) settleRow(tile) } }
         openedFrom = null
         ensureHomeService()
+        showHueButton()
+        resumeHue()
         if (!recentAppsRequested) homeSetupResumed()
         // Back from a screen that settings opened: settings again, on the same row (and the Home switch as it is now).
         val back = if (allAppsRequested) 0 else prefs.getInt("return_settings", 0)
@@ -651,6 +655,10 @@ class MainActivity : Activity() {
     @Deprecated("Only used for the default-home role request and the TV's own installer")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         if (code == INSTALL_REQUEST) installerClosed()
+        if (code == HUE_REQUEST) {
+            hueAsking = false
+            if (result == RESULT_OK && data != null) HueSync.start(this, result, data) else setHue(false)
+        }
         if (code == ROLE_REQUEST && settingsScrim.visibility == View.VISIBLE) renderSettings(R.string.default_launcher)
         if (code == ROLE_REQUEST && setupStep == 1) {
             setupStep = 0
@@ -3593,6 +3601,8 @@ class MainActivity : Activity() {
             listOf(R.string.section_style, R.string.section_app_row, R.string.bottom_row, R.string.section_clock_weather, R.string.isl_section, R.string.section_screensaver).map(sectionRow) +
             group(R.string.group_tv) +
             sectionRow(R.string.section_remote_home) +
+            Triple(R.string.hue_sync, page(getString(R.string.hue_sync), "›") { showHue() },
+                RowStyle(R.drawable.ic_hue, getString(if (hueOn()) R.string.on else R.string.off), help = getString(R.string.hue_help))) +
             Triple(R.string.lock_layout, rows[R.string.lock_layout]!!, RowStyle(R.drawable.ms_lock, help = getString(R.string.lock_note))) +
             Triple(R.string.backup, page(getString(R.string.backup), "›") { showBackup() },
                 RowStyle(R.drawable.ms_folder, help = getString(R.string.help_backup))) +
@@ -5543,7 +5553,7 @@ class MainActivity : Activity() {
     // ---------- the top bar ----------
 
     /** The bar's icons in their default order, with the key each is saved under. */
-    private val TOP_KEYS = linkedMapOf(R.id.wifi to "wifi", R.id.sourcesButton to "sources", R.id.allAppsButton to "apps",
+    private val TOP_KEYS = linkedMapOf(R.id.wifi to "wifi", R.id.hueButton to "hue", R.id.sourcesButton to "sources", R.id.allAppsButton to "apps",
         R.id.systemSettings to "system", R.id.launcherSettings to "plume", R.id.timerButton to "timer", R.id.powerButton to "power",
         R.id.recentsButton to "recents", R.id.screensaverButton to "screensaver")
 
@@ -5551,7 +5561,7 @@ class MainActivity : Activity() {
     private fun topOrder(): List<Int> {
         val all = TOP_KEYS.values.toList()
         // Power, Recent apps and Screensaver are not on the bar until someone adds them.
-        return keys(TopBar.parse(prefs.getString("top_bar", null), all, all - setOf("power", "recents", "screensaver"), "plume"))
+        return keys(TopBar.parse(prefs.getString("top_bar", null), all, all - setOf("power", "recents", "screensaver", "hue"), "plume"))
     }
 
     private fun hasSources() = sources.isNotEmpty() || cvteSourcePanel != null
@@ -6781,6 +6791,158 @@ class MainActivity : Activity() {
     }
 
     private var transferringSettings = false
+
+    // ---------- Hue Sync (this fork): the screen's colours on a Hue entertainment area, see HueSync ----------
+
+    private var hueJob = 0 // a new pairing, or Cancel, makes the running one give up
+    private var hueAsking = false // Android's capture prompt is open
+
+    private fun hueReady() = prefs.getString("hue_user", null) != null && prefs.getString("hue_area", null) != null
+    private fun hueOn() = prefs.getBoolean("hue_on", false) && hueReady()
+
+    /** The bulb on the top bar, lit while the sync is on. */
+    private fun showHueButton() = findViewById<ImageView>(R.id.hueButton).setImageResource(if (hueOn()) R.drawable.ic_hue_on else R.drawable.ic_hue)
+
+    /** Starts the sync when it is on but not running. Android asks for the screen first, unless ADB allowed it for good. */
+    private fun resumeHue() {
+        if (!hueOn() || HueSync.running || hueAsking) return
+        hueAsking = true
+        try {
+            startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), HUE_REQUEST)
+        } catch (e: ActivityNotFoundException) {
+            hueAsking = false
+            setHue(false)
+        }
+    }
+
+    private fun setHue(on: Boolean) {
+        prefs.edit().putBoolean("hue_on", on).apply()
+        if (on) resumeHue() else HueSync.stop(this)
+        showHueButton()
+        if (settingsScrim.visibility == View.VISIBLE && pages.lastOrNull()?.endsWith(getString(R.string.hue_sync)) == true) showHue()
+    }
+
+    /**
+     * The switch on the bar or in settings. On: the stream itself lights the area, straight in the screen's colours
+     * (switching the lights on first showed their old colour, then a flash). Off: the stream stops first, as stopping
+     * it puts the lights back as they were, which would undo the off; then the lights go off.
+     */
+    private fun flipHue() {
+        val on = !hueOn()
+        setHue(on)
+        val area = prefs.getString("hue_area", null) ?: return
+        if (!on) Thread({
+            runCatching {
+                val bridge = HueBridge(prefs)
+                bridge.stream(area, false)
+                bridge.lights(area, false)
+            }.onFailure { android.util.Log.w("HueSync", "lights", it) }
+        }, "hue-lights").start()
+    }
+
+    /** "android:project_media" allowed: the capture starts with no prompt. Only ADB can allow it. */
+    private fun hueCaptureAllowed() = try {
+        val ops = getSystemService(android.app.AppOpsManager::class.java)
+        val uid = android.os.Process.myUid()
+        @Suppress("DEPRECATION")
+        val mode = if (Build.VERSION.SDK_INT >= 29) ops.unsafeCheckOpNoThrow("android:project_media", uid, packageName)
+            else ops.checkOpNoThrow("android:project_media", uid, packageName)
+        mode == android.app.AppOpsManager.MODE_ALLOWED
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun showHue(focus: Int = 0) {
+        val paired = prefs.getString("hue_user", null) != null
+        val rows = if (!paired) listOf(page(getString(R.string.hue_bridge), getString(R.string.hue_connect)) { pairHue() })
+        else listOf(
+            page(getString(R.string.hue_sync), toggle(hueOn())) { if (prefs.getString("hue_area", null) == null) pickHueArea() else flipHue() },
+            page(getString(R.string.hue_area), prefs.getString("hue_area_name", null) ?: getString(R.string.hue_pick)) { pickHueArea() },
+            page(getString(R.string.hue_bright), "${prefs.getInt("hue_bright", 100)} %") {
+                prefs.edit().putInt("hue_bright", HueSync.HUE_BRIGHT.step(prefs.getInt("hue_bright", 100), 1)).apply()
+                showHue(2)
+            },
+            page(getString(R.string.hue_speed), getString(HUE_SPEED_NAMES.getValue(prefs.getString("hue_speed", "normal")!!))) {
+                prefs.edit().putString("hue_speed", HueSync.HUE_EASE.keys.toList().step(prefs.getString("hue_speed", "normal")!!, 1)).apply()
+                showHue(3)
+            },
+            page(getString(R.string.hue_capture), getString(if (hueCaptureAllowed()) R.string.hue_capture_on else R.string.hue_capture_off)) { hueGrant() },
+            page(getString(R.string.hue_forget), prefs.getString("hue_ip", "")!!) { forgetHue() },
+        )
+        showPage(getString(R.string.hue_sync), rows, focus, top = label(getString(R.string.hue_help), 14f).apply { maxLines = 6; ellipsize = null },
+            crumb = getString(R.string.plume_settings)) { renderSettings(R.string.hue_sync) }
+    }
+
+    /** Finds the bridge, waits for its button, then asks for the area. */
+    private fun pairHue() {
+        val job = ++hueJob
+        val title = getString(R.string.hue_sync)
+        val cancel = getString(android.R.string.cancel) to { hueJob++; setupDialog?.dismiss(); Unit }
+        homePopup(0, title, getString(R.string.hue_searching), null, cancel)
+        Thread({
+            val failed = try {
+                val ip = HueBridge.discover().firstOrNull()
+                if (ip == null) R.string.hue_not_found else {
+                    prefs.edit().putString("hue_ip", ip).remove("hue_cert").remove("hue_user").remove("hue_key").apply()
+                    ui.post { if (hueJob == job) homePopup(0, title, getString(R.string.hue_press), null, cancel) }
+                    val until = SystemClock.elapsedRealtime() + 60_000
+                    val bridge = HueBridge(prefs)
+                    while (hueJob == job && !bridge.pair() && SystemClock.elapsedRealtime() < until) Thread.sleep(1_000)
+                    if (prefs.getString("hue_user", null) == null) R.string.hue_failed else null
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("HueSync", "pairing failed", e)
+                R.string.hue_failed
+            }
+            ui.post {
+                if (hueJob != job) return@post
+                setupDialog?.dismiss()
+                if (failed != null) toast(getString(failed), long = true) else pickHueArea()
+            }
+        }, "hue-pair").start()
+    }
+
+    /** The bridge's entertainment areas; picking one turns the sync on and puts the bulb on the bar, next to Wi-Fi. */
+    private fun pickHueArea() {
+        Thread({
+            val areas = runCatching { HueBridge(prefs).areas() }.onFailure { android.util.Log.w("HueSync", "areas", it) }
+            ui.post {
+                val list = areas.getOrNull() ?: return@post toast(getString(R.string.hue_failed), long = true)
+                if (list.isEmpty()) return@post toast(getString(R.string.hue_no_area), long = true)
+                if (settingsScrim.visibility != View.VISIBLE) showPanel()
+                showPage(getString(R.string.hue_area), list.map { a ->
+                    page(a.name, getString(R.string.hue_lights, a.channels.size)) {
+                        prefs.edit().putString("hue_area", a.id).putString("hue_area_name", a.name).apply()
+                        if (R.id.hueButton !in topOrder()) keys(TopBar.addAfter(keyList(topOrder()), "hue", "wifi")).let { saveTopOrder(it); applyTopBar(it) }
+                        HueSync.restream()
+                        setHue(true)
+                        showHue()
+                    }
+                }, crumb = getString(R.string.hue_sync)) { showHue() }
+            }
+        }, "hue-areas").start()
+    }
+
+    /** Allows the capture for good over the TV's own ADB, as Cue does for its accesses. */
+    private fun hueGrant() {
+        if (hueCaptureAllowed()) return
+        homePopup(0, getString(R.string.hue_capture), getString(R.string.isl_adb_wait), null,
+            getString(android.R.string.cancel) to { setupDialog?.dismiss(); Unit })
+        Thread({
+            runCatching { Socket().use { LocalAdb.shell(it, "appops set $packageName PROJECT_MEDIA allow", cueAdbEndpoint) } }
+            ui.post {
+                setupDialog?.dismiss()
+                toast(getString(if (hueCaptureAllowed()) R.string.hue_capture_done else R.string.isl_adb_failed), long = true)
+                if (settingsScrim.visibility == View.VISIBLE) showHue()
+            }
+        }, "hue-adb").start()
+    }
+
+    private fun forgetHue() {
+        setHue(false)
+        prefs.edit().apply { listOf("hue_ip", "hue_cert", "hue_user", "hue_key", "hue_area", "hue_area_name").forEach(::remove) }.apply()
+        showHue()
+    }
 
     private fun showBackup() {
         showPage(getString(R.string.backup), listOf(
@@ -8075,6 +8237,8 @@ class MainActivity : Activity() {
         const val WRITE_SECURE = "android.permission.WRITE_SECURE_SETTINGS"
         const val ROLE_REQUEST = 2
         const val INSTALL_REQUEST = 4
+        const val HUE_REQUEST = 5
+        val HUE_SPEED_NAMES = mapOf("soft" to R.string.hue_speed_soft, "normal" to R.string.hue_speed_normal, "fast" to R.string.hue_speed_fast)
         val ROW_ALIGN = linkedMapOf( // setting -> its name, and the row's gravity in the scroller
             "left" to (R.string.align_left to Gravity.START),
             "centre" to (R.string.align_centre to Gravity.CENTER_HORIZONTAL),
@@ -8201,7 +8365,7 @@ class MainActivity : Activity() {
             60 to R.string.every_60, 1440 to R.string.every_1440, 10080 to R.string.wall_every_week, 43200 to R.string.wall_every_30_days,
         )
         const val CHOSEN = "✓"
-        const val REPO = "aradhyas8/Plume_Launcher"
+        const val REPO = "maximechbt/Plume_Launcher" // this fork: updates come from its releases, signed with its key
         const val UPDATE_STATUS = "dev.plume.UPDATE_STATUS"
         const val WRITE_EPG ="com.android.providers.tv.permission.WRITE_EPG_DATA"
         const val TV_SETTINGS = "com.android.tv.settings"

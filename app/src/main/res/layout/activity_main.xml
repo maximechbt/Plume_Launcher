@@ -125,6 +125,18 @@
                 android:padding="8dp"
                 android:src="@drawable/ic_wifi" />
 
+            <!-- Hue Sync on or off. Added to the bar once a Hue area is picked. -->
+            <ImageView
+                android:id="@+id/hueButton"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/hue_sync"
+                android:focusable="true"
+                android:padding="8dp"
+                android:src="@drawable/ic_hue"
+                android:visibility="gone" />
+
             <ImageView
                 android:id="@+id/sourcesButton"
                 android:layout_width="36dp"

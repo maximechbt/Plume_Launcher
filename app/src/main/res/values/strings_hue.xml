@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hue Sync, this fork only. -->
+<resources>
+    <string name="hue_sync">Hue Sync</string>
+    <string name="hue_help">Your Hue lights follow the colours on screen, in every app. Netflix, Disney+ and other protected apps show black to the capture, so the lights stay dark there.</string>
+    <string name="hue_bridge">Hue bridge</string>
+    <string name="hue_connect">Connect</string>
+    <string name="hue_area">Entertainment area</string>
+    <string name="hue_pick">Choose</string>
+    <string name="hue_lights">%d lights</string>
+    <string name="hue_capture">Start without asking</string>
+    <string name="hue_capture_on">Allowed</string>
+    <string name="hue_capture_off">Allow over ADB</string>
+    <string name="hue_capture_done">Hue Sync now starts without asking.</string>
+    <string name="hue_forget">Forget the bridge</string>
+    <string name="hue_searching">Looking for your Hue bridge…</string>
+    <string name="hue_press">Press the round button on top of your Hue bridge.</string>
+    <string name="hue_not_found">No Hue bridge found on this network.</string>
+    <string name="hue_failed">Could not reach the Hue bridge. Check that it is on the same network.</string>
+    <string name="hue_no_area">This bridge has no entertainment area yet. Create one in the Hue app: Settings › Entertainment areas.</string>
+    <string name="hue_bright">Brightness</string>
+    <string name="hue_speed">Reaction</string>
+    <string name="hue_speed_soft">Soft</string>
+    <string name="hue_speed_normal">Normal</string>
+    <string name="hue_speed_fast">Fast</string>
+</resources>

@@ -4,7 +4,7 @@ plugins {
     id("com.android.application")
 }
 
-// No dependencies on purpose: framework Views only, to keep RAM and APK size minimal.
+// Framework Views only, to keep RAM and APK size minimal. One exception in this fork: BouncyCastle, for Hue Sync's DTLS stream.
 android {
     namespace = "dev.plume"
     compileSdk = 36
@@ -13,8 +13,9 @@ android {
         applicationId = "dev.plume"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.8"
+        // Fork versions: Plume's own, plus a fourth number for the fork (1.8 -> 1.8.0.1); code = Plume's x 100 + that number.
+        versionCode = 1101
+        versionName = "1.8.0.1"
         testInstrumentationRunner = "dev.plume.ActivityTest"
         // What's new: only this version's section of CHANGELOG.md ships, one entry per line, ** marks kept for bold.
         // A ### heading ships as a line that starts with #. A fix release (1.7.1) ships its x.y section after its own,
@@ -56,7 +57,8 @@ android {
     // Kotlin's own metadata files (reflection and tooling data) aren't used at run time.
     packaging {
         resources {
-            excludes += setOf("kotlin/**", "**/*.kotlin_builtins", "META-INF/*.kotlin_module", "META-INF/*.version", "DebugProbesKt.bin")
+            excludes += setOf("kotlin/**", "**/*.kotlin_builtins", "META-INF/*.kotlin_module", "META-INF/*.version", "DebugProbesKt.bin",
+                "META-INF/versions/**")
         }
     }
 
@@ -77,5 +79,7 @@ android {
 }
 
 dependencies {
+    // Android has no DTLS; the Hue bridge streams over DTLS 1.2 with a pre-shared key.
+    implementation("org.bouncycastle:bctls-jdk18on:1.79")
     testImplementation("junit:junit:4.13.2")
 }

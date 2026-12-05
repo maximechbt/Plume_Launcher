@@ -24,6 +24,10 @@
     <!-- Cue's "Alerts over apps": a small peek over other apps, never focusable. Off until the user turns it on. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- Hue Sync: captures the screen in a foreground service while other apps play. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
@@ -175,5 +179,11 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/home_override" />
         </service>
+
+        <!-- Hue Sync: the screen's colours on the Hue lights; started from the home screen. -->
+        <service
+            android:name=".HueSync"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
     </application>
 </manifest>
