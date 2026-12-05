@@ -47,9 +47,15 @@ class HueSync : Service() {
     @Volatile private var target = FloatArray(0) // r, g, b (0 to 1) per channel, from the last frame
     @Volatile private var channels: List<HueChannel> = emptyList()
 
+    private val prefs by lazy { getSharedPreferences("home", Context.MODE_PRIVATE) }
+
+    /** The switch: off pauses the stream but keeps the capture, so the TV coming on can start it again with no prompt. */
+    private fun on() = prefs.getBoolean("hue_on", false)
+
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             screenOn = i.action == Intent.ACTION_SCREEN_ON
+            if (screenOn) prefs.edit().putBoolean("hue_on", true).apply() // the TV coming on turns the sync on
             stream?.interrupt() // wakes the stream loop to stop or start at once
         }
     }
@@ -98,10 +104,9 @@ class HueSync : Service() {
 
     /** Connects while the screen is on, sends until it goes off or the link fails, then waits and tries again. */
     private fun streamLoop() {
-        val prefs = getSharedPreferences("home", Context.MODE_PRIVATE)
         val bridge = HueBridge(prefs)
         while (alive) {
-            if (!screenOn) { try { Thread.sleep(60_000) } catch (_: InterruptedException) {}; continue }
+            if (!screenOn || !on()) { try { Thread.sleep(60_000) } catch (_: InterruptedException) {}; continue }
             val area = prefs.getString("hue_area", null) ?: return stopSelf()
             var started = false
             var socket: DatagramSocket? = null
@@ -121,7 +126,7 @@ class HueSync : Service() {
                 dtls = DTLSClientProtocol().connect(client, UDPTransport(socket, 1400))
                 // From the screen's colours, not black: easing up from black flashes the lights off, then on.
                 val now = target.takeIf { it.size == ids.size * 3 }?.copyOf() ?: FloatArray(ids.size * 3)
-                while (alive && screenOn) {
+                while (alive && screenOn && on()) {
                     val t = target
                     // Eased toward the frame's colours, so cuts fade quickly instead of flickering.
                     // Read each frame, so a change in settings shows at once.
@@ -132,7 +137,7 @@ class HueSync : Service() {
                     dtls.send(packet, 0, packet.size)
                     Thread.sleep(FRAME_MS)
                 }
-            } catch (_: InterruptedException) { // screen off, new area or service stopping: stop this stream below
+            } catch (_: InterruptedException) { // screen off, switched off, new area or service stopping: stop this stream below
             } catch (e: Exception) {
                 android.util.Log.w("HueSync", "stream failed, retrying", e)
                 if (alive) try { Thread.sleep(3_000) } catch (_: InterruptedException) {}
@@ -141,8 +146,8 @@ class HueSync : Service() {
                 socket?.close()
                 if (started) runCatching {
                     bridge.stream(area, false)
-                    // TV off: the lights too. After the stop, which would otherwise put them back as they were.
-                    if (!screenOn && alive) bridge.lights(area, false)
+                    // TV or sync off: the lights too. After the stop, which would otherwise put them back as they were.
+                    if ((!screenOn || !on()) && alive) bridge.lights(area, false)
                 }
             }
         }

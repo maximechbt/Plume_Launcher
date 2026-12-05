@@ -507,7 +507,7 @@ class MainActivity : Activity() {
         // Top bar: network, All apps, Android settings, launcher settings. Round, lit on focus.
         for ((id, action) in listOf<Pair<Int, () -> Unit>>(
             R.id.wifi to { unlock { openSettings(Settings.ACTION_WIFI_SETTINGS) } },
-            R.id.hueButton to { if (hueReady()) flipHue() else unlock { openLauncherSettings(R.string.hue_sync); showHue() } },
+            R.id.hueButton to { if (hueReady()) setHue(!hueOn()) else unlock { openLauncherSettings(R.string.hue_sync); showHue() } },
             R.id.sourcesButton to { showSources(findViewById(R.id.sourcesButton)) },
             R.id.allAppsButton to { openAllApps() },
             R.id.systemSettings to { unlock { openSettings(Settings.ACTION_SETTINGS) } },
@@ -657,7 +657,7 @@ class MainActivity : Activity() {
         if (code == INSTALL_REQUEST) installerClosed()
         if (code == HUE_REQUEST) {
             hueAsking = false
-            if (result == RESULT_OK && data != null) HueSync.start(this, result, data) else setHue(false)
+            if (result == RESULT_OK && data != null) HueSync.start(this, result, data) else if (hueOn()) setHue(false)
         }
         if (code == ROLE_REQUEST && settingsScrim.visibility == View.VISIBLE) renderSettings(R.string.default_launcher)
         if (code == ROLE_REQUEST && setupStep == 1) {
@@ -6803,9 +6803,12 @@ class MainActivity : Activity() {
     /** The bulb on the top bar, lit while the sync is on. */
     private fun showHueButton() = findViewById<ImageView>(R.id.hueButton).setImageResource(if (hueOn()) R.drawable.ic_hue_on else R.drawable.ic_hue)
 
-    /** Starts the sync when it is on but not running. Android asks for the screen first, unless ADB allowed it for good. */
+    /**
+     * Starts the sync service when it is not running. Android asks for the screen first, unless ADB allowed it for
+     * good: then the service runs whenever a bridge is set up, paused while off, so the TV coming on can turn it on.
+     */
     private fun resumeHue() {
-        if (!hueOn() || HueSync.running || hueAsking) return
+        if (!(hueOn() || hueReady() && hueCaptureAllowed()) || HueSync.running || hueAsking) return
         hueAsking = true
         try {
             startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), HUE_REQUEST)
@@ -6817,27 +6820,10 @@ class MainActivity : Activity() {
 
     private fun setHue(on: Boolean) {
         prefs.edit().putBoolean("hue_on", on).apply()
-        if (on) resumeHue() else HueSync.stop(this)
+        // Running: the service follows the switch (off pauses it and switches the lights off). Not running: start it.
+        if (HueSync.running) HueSync.restream() else if (on) resumeHue()
         showHueButton()
         if (settingsScrim.visibility == View.VISIBLE && pages.lastOrNull()?.endsWith(getString(R.string.hue_sync)) == true) showHue()
-    }
-
-    /**
-     * The switch on the bar or in settings. On: the stream itself lights the area, straight in the screen's colours
-     * (switching the lights on first showed their old colour, then a flash). Off: the stream stops first, as stopping
-     * it puts the lights back as they were, which would undo the off; then the lights go off.
-     */
-    private fun flipHue() {
-        val on = !hueOn()
-        setHue(on)
-        val area = prefs.getString("hue_area", null) ?: return
-        if (!on) Thread({
-            runCatching {
-                val bridge = HueBridge(prefs)
-                bridge.stream(area, false)
-                bridge.lights(area, false)
-            }.onFailure { android.util.Log.w("HueSync", "lights", it) }
-        }, "hue-lights").start()
     }
 
     /** "android:project_media" allowed: the capture starts with no prompt. Only ADB can allow it. */
@@ -6856,7 +6842,7 @@ class MainActivity : Activity() {
         val paired = prefs.getString("hue_user", null) != null
         val rows = if (!paired) listOf(page(getString(R.string.hue_bridge), getString(R.string.hue_connect)) { pairHue() })
         else listOf(
-            page(getString(R.string.hue_sync), toggle(hueOn())) { if (prefs.getString("hue_area", null) == null) pickHueArea() else flipHue() },
+            page(getString(R.string.hue_sync), toggle(hueOn())) { if (prefs.getString("hue_area", null) == null) pickHueArea() else setHue(!hueOn()) },
             page(getString(R.string.hue_area), prefs.getString("hue_area_name", null) ?: getString(R.string.hue_pick)) { pickHueArea() },
             page(getString(R.string.hue_bright), "${prefs.getInt("hue_bright", 100)} %") {
                 prefs.edit().putInt("hue_bright", HueSync.HUE_BRIGHT.step(prefs.getInt("hue_bright", 100), 1)).apply()
@@ -6940,6 +6926,7 @@ class MainActivity : Activity() {
 
     private fun forgetHue() {
         setHue(false)
+        HueSync.stop(this)
         prefs.edit().apply { listOf("hue_ip", "hue_cert", "hue_user", "hue_key", "hue_area", "hue_area_name").forEach(::remove) }.apply()
         showHue()
     }
