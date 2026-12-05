@@ -3365,6 +3365,14 @@ class MainActivity : Activity() {
             },
             R.string.cw_apps to Triple(getString(R.string.cw_apps), if (cwOff == 0) getString(R.string.all_on) else getString(R.string.n_off, cwOff)) { pickWatchSources() },
             R.string.cw_channels to Triple(getString(R.string.cw_channels), getString(R.string.n_on, channelsOn)) { pickChannels() },
+            R.string.plex_server to Triple(getString(R.string.plex_server), prefs.getString("plex_name", null) ?: getString(R.string.hue_connect)) {
+                if (Plex(prefs).connected) showPage(getString(R.string.plex_server), listOf(page(getString(R.string.plex_forget)) {
+                    Plex(prefs).forget()
+                    watchKey = null
+                    refreshWatchNext()
+                    renderSettings(R.string.plex_server)
+                })) { renderSettings(R.string.plex_server) } else signInPlex()
+            },
             R.string.row_name to Triple(getString(R.string.row_name), rowName()) { pickRowName() },
             R.string.show_icons to Triple(getString(R.string.show_icons), getString(if (cwColour()) R.string.colour else R.string.monochrome)) {
                 steps[R.string.show_icons]!!(1)
@@ -3515,7 +3523,7 @@ class MainActivity : Activity() {
                 listOf(R.string.edit_apps_row, R.string.apps_in_row, R.string.sort_apps, R.string.icon_style, R.string.icon_pack, R.string.row_size, R.string.app_names, R.string.row_position)),
             // "When hidden" only means something once the row can hide.
             Triple(R.string.bottom_row, "${rowName()} · ${rows[R.string.show_row]!!.second}", listOfNotNull(R.string.show_row, R.string.apps_when_hidden.takeIf { rowShow() != "always" },
-                R.string.row_name, R.string.show_icons, R.string.cw_apps, R.string.cw_channels, R.string.cards_rows, R.string.restore_hidden)),
+                R.string.row_name, R.string.show_icons, R.string.cw_apps, R.string.cw_channels, R.string.plex_server, R.string.cards_rows, R.string.restore_hidden)),
             Triple(R.string.section_clock_weather, if (weather == "off") on(false) else "${rows[R.string.weather_units]!!.second} · ${prefs.getString("geo_city", null) ?: rows[R.string.weather_location]!!.second}",
                 listOf(R.string.clock_style, R.string.clock_size, R.string.date_format, R.string.time_format,
                     R.string.weather, R.string.weather_units, R.string.weather_location)),
@@ -6859,6 +6867,42 @@ class MainActivity : Activity() {
             crumb = getString(R.string.plume_settings)) { renderSettings(R.string.hue_sync) }
     }
 
+    private var plexJob = 0 // a new sign-in, or Cancel, makes the running one give up
+
+    /**
+     * A code to type at plex.tv/link, then the user's server. Plex's own home-screen channels go off: the server's
+     * Continue watching takes their place (they can be turned back on in Channels).
+     */
+    private fun signInPlex() {
+        val job = ++plexJob
+        val cancel = getString(android.R.string.cancel) to { plexJob++; setupDialog?.dismiss(); Unit }
+        Thread({
+            val plex = Plex(prefs)
+            val failed = try {
+                val (pin, code) = plex.pin()
+                ui.post {
+                    if (plexJob == job) homePopup(0, "Plex", getString(R.string.plex_link), label(code, 40f).apply { gravity = Gravity.CENTER }, cancel)
+                }
+                val until = SystemClock.elapsedRealtime() + 10 * 60_000
+                while (plexJob == job && !plex.finish(pin) && SystemClock.elapsedRealtime() < until) Thread.sleep(2_000)
+                if (plex.connected) null else R.string.plex_failed
+            } catch (e: Exception) {
+                android.util.Log.w("Plume", "plex sign-in failed", e)
+                R.string.plex_failed
+            }
+            ui.post {
+                if (plexJob != job) return@post
+                setupDialog?.dismiss()
+                if (failed != null) return@post toast(getString(failed), long = true)
+                val plexChannels = appChannels().filter { it.second == PLEX }.map { channelKey(it.second, it.third) }
+                prefs.edit().putStringSet("ch_flip", prefs.getStringSet("ch_flip", emptySet())!! - plexChannels.toSet()).apply()
+                watchKey = null
+                refreshWatchNext()
+                if (settingsScrim.visibility == View.VISIBLE) renderSettings(R.string.plex_server)
+            }
+        }, "plex-sign-in").start()
+    }
+
     /** Finds the bridge, waits for its button, then asks for the area. */
     private fun pairHue() {
         val job = ++hueJob
@@ -7386,11 +7430,12 @@ class MainActivity : Activity() {
         autoRowName = if (watchNextOn) null
             else on.map { it.third }.distinct().singleOrNull()?.takeUnless { it.equals("Continue Watching", ignoreCase = true) }
         val off = prefs.getStringSet("cw_off", emptySet())!!
-        if (cardsMode() != ShowRows.MIXED) return splitCards(watchNext, on, hidden, off)
+        val plex = plexCards(hidden)
+        if (cardsMode() != ShowRows.MIXED) return splitCards(watchNext, on, hidden, off, plex)
         val channels = on.flatMap { (id) ->
             readPrograms(TvContract.buildPreviewProgramsUriForChannel(id), hidden, "ch$id")
         }
-        val all = watchNext + channels
+        val all = watchNext + channels + plex
         android.util.Log.i("Plume", "continue watching: ${watchNext.size} from Watch Next, ${channels.size} from ${on.size} channels")
         publishingPkgs = all.mapNotNull { it.second.pkg }.toSet()
         return Cards(emptyList(), null, newestPerApp(all.filter { it.second.pkg !in off }.distinctBy { it.second.intent ?: it.second.title }, PER_APP) { it.group }
@@ -7402,7 +7447,8 @@ class MainActivity : Activity() {
      * (the same rules as the mixed row: hidden shows and turned-off apps left out, no repeats, at most [ROW_CARDS]).
      * A source with nothing in it is left out. [ShowRows.ordered] puts Watch Next first, then the Continue Watching channels.
      */
-    private fun splitCards(watchNext: List<Pair<Long, Prog>>, on: List<Triple<Long, String, String>>, hidden: Set<String>, off: Set<String>): Cards {
+    private fun splitCards(watchNext: List<Pair<Long, Prog>>, on: List<Triple<Long, String, String>>, hidden: Set<String>, off: Set<String>,
+                           plex: List<Pair<Long, Prog>>): Cards {
         val label = apps.associate { it.pkg to it.label }
         val found = ArrayList<Pair<ShowRows.Source, List<Prog>>>()
         val seen = HashSet<String>()
@@ -7412,6 +7458,7 @@ class MainActivity : Activity() {
             if (shown.isNotEmpty()) found += ShowRows.Source(key, title, kind) to shown
         }
         add(WATCH_NEXT, getString(R.string.watch_next_tab), ShowRows.Kind.WATCH_NEXT, watchNext)
+        add("plex", "Plex", ShowRows.Kind.CONTINUE, plex)
         for ((id, p, n) in on.distinctBy { (_, p, n) -> channelKey(p, n) }) {
             val kind = if (n.equals("Continue Watching", ignoreCase = true)) ShowRows.Kind.CONTINUE else ShowRows.Kind.OTHER
             // The app list can still be empty on the first read after a start: ask the package manager, or the name loses its app.
@@ -7427,6 +7474,22 @@ class MainActivity : Activity() {
         val ahead = rows.filter { it !== current }.flatMap { r -> r.second.take(4).mapNotNull { it.image } }
             .take(8) // ponytail: the 6 MB poster cache holds ~18; more ahead would push out the row on show
         return Cards(rows.map { CardSource(it.first.key, it.first.title) }, current?.let { CardSource(it.first.key, it.first.title) }, current?.second ?: emptyList(), ahead)
+    }
+
+    /** The Plex server's Continue watching, when one is connected (see [Plex]); nothing if it doesn't answer. */
+    private fun plexCards(hidden: Set<String>): List<Pair<Long, Prog>> {
+        val plex = Plex(prefs)
+        if (!plex.connected) return emptyList()
+        val items = try { plex.items() } catch (e: Exception) {
+            android.util.Log.w("Plume", "plex failed ($e)")
+            return emptyList()
+        }
+        return items.filter { hideKey(PLEX, it.title) !in hidden }.map { i ->
+            val left = if (i.duration > 0 && i.offset in 1000 until i.duration) timeLeft(i.duration - i.offset) else null
+            val ep = if (i.season != null && i.episode != null) getString(R.string.season_episode, i.season.toString(), i.episode.toString()) else null
+            val progress = if (i.duration > 0) (i.offset * 100 / i.duration).toInt().coerceIn(0, 100) else 0
+            watchSortKey(0, i.viewedAt) to Prog(i.title, listOfNotNull(ep, left).joinToString(" - "), progress, i.image, i.link, PLEX, PLEX, listOfNotNull(i.image))
+        }
     }
 
     /** Apps last seen publishing, so the settings list includes them even without the permission check. */
@@ -8030,6 +8093,12 @@ class MainActivity : Activity() {
     private fun showPoster(v: ImageView, uri: String, bmp: Bitmap) {
         if (v.getTag(R.id.poster_loaded) == uri) return
         v.setTag(R.id.poster_loaded, uri)
+        // Tall art (Plex sends 2:3 posters) shows whole on a blur of itself, not as a strip cropped from its middle.
+        val tall = bmp.height > bmp.width
+        v.scaleType = if (tall) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+        v.background = if (!tall) ColorDrawable(if (dark) DARK_SURFACE else 0xFFDDE1E5.toInt())
+            else BitmapDrawable(resources, Bitmap.createScaledBitmap(bmp, 6, 9, true)) // 6x9 stretched: the blur for free
+                .apply { colorFilter = PorterDuffColorFilter(0x66000000, PorterDuff.Mode.SRC_ATOP) }
         val next = BitmapDrawable(resources, bmp)
         val old = v.drawable.let { if (it is TransitionDrawable) it.getDrawable(1) else it }
         if (old == null || !ValueAnimator.areAnimatorsEnabled()) {
@@ -8226,6 +8295,7 @@ class MainActivity : Activity() {
         const val ROLE_REQUEST = 2
         const val INSTALL_REQUEST = 4
         const val HUE_REQUEST = 5
+        const val PLEX = "com.plexapp.android"
         val HUE_SPEED_NAMES = mapOf("soft" to R.string.hue_speed_soft, "normal" to R.string.hue_speed_normal, "fast" to R.string.hue_speed_fast)
         val ROW_ALIGN = linkedMapOf( // setting -> its name, and the row's gravity in the scroller
             "left" to (R.string.align_left to Gravity.START),

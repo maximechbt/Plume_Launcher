@@ -82,4 +82,5 @@ dependencies {
     // Android has no DTLS; the Hue bridge streams over DTLS 1.2 with a pre-shared key.
     implementation("org.bouncycastle:bctls-jdk18on:1.79")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303") // Android's org.json is a stub in unit tests
 }

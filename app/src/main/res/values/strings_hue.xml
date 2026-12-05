@@ -23,4 +23,8 @@
     <string name="hue_speed_soft">Soft</string>
     <string name="hue_speed_normal">Normal</string>
     <string name="hue_speed_fast">Fast</string>
+    <string name="plex_server">Plex server</string>
+    <string name="plex_forget">Disconnect</string>
+    <string name="plex_link">On a phone or a computer, open plex.tv/link and enter this code:</string>
+    <string name="plex_failed">Could not connect to Plex. Check that your server is on.</string>
 </resources>

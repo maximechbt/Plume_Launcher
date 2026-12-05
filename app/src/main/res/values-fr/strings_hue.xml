@@ -22,4 +22,8 @@
     <string name="hue_speed_soft">Douce</string>
     <string name="hue_speed_normal">Normale</string>
     <string name="hue_speed_fast">Rapide</string>
+    <string name="plex_server">Serveur Plex</string>
+    <string name="plex_forget">Déconnecter</string>
+    <string name="plex_link">Sur un téléphone ou un ordinateur, ouvrez plex.tv/link et saisissez ce code :</string>
+    <string name="plex_failed">Connexion à Plex impossible. Vérifiez que votre serveur est allumé.</string>
 </resources>
