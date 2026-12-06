@@ -9,7 +9,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
 
-/** One "Continue watching" item of the Plex server. [link] plays it in Plex; null when started, as Plex then opens on its own row. */
+/** One "Continue watching" item of the Plex server. [link] opens its page in Plex, on Resume. */
 internal class PlexItem(val title: String, val season: Int?, val episode: Int?, val offset: Long, val duration: Long,
                         val image: String?, val link: String?, val viewedAt: Long)
 
@@ -90,13 +90,12 @@ internal fun plexItems(list: JSONArray, machine: String, image: (String) -> Stri
     PlexItem(if (episode) m.optString("grandparentTitle") else m.optString("title"),
         if (episode) int("parentIndex") else null, if (episode) int("index") else null,
         m.optLong("viewOffset"), m.optLong("duration"), art.takeIf { it.isNotEmpty() }?.let(image),
-        // Plex's play link always starts at 0 and takes no position: a started item opens Plex, whose Continue watching resumes it.
-        m.optString("ratingKey").takeIf { it.isNotEmpty() && m.optLong("viewOffset") == 0L }?.let { plexLink(machine, it) }, m.optLong("lastViewedAt"))
+        m.optString("ratingKey").takeIf { it.isNotEmpty() }?.let { plexLink(machine, it) }, m.optLong("lastViewedAt"))
 }
 
 /**
- * Plays the item in Plex straight away: the app's own watch/video route, on the item of this server's library
- * (watch.plex.tv opened the catalogue's page instead, without the library's progress).
+ * The item's page in the Plex app, from this server's library, with Resume (or Play) focused: one OK resumes it.
+ * The app's play link (watch/video) always started at 0 and failed while Plex was starting; watch.plex.tv opened
+ * the catalogue's page, without the library's progress. The "movie" route shows episodes too; its slug is not read.
  */
-internal fun plexLink(machine: String, ratingKey: String): String =
-    "plex://watch/video?uri=" + URLEncoder.encode("server://$machine/com.plexapp.plugins.library/library/metadata/$ratingKey", "UTF-8")
+internal fun plexLink(machine: String, ratingKey: String): String = "plex://libraries/$machine/movie/x/$ratingKey"

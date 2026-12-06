@@ -26,10 +26,6 @@ class PlexTest {
         assertNull(film.season)
     }
 
-    @Test fun unstartedItemsPlayStraightAway() {
-        assertEquals("plex://watch/video?uri=server%3A%2F%2Fabc%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F9",
-            plexItems(list, "abc") { it }[1].link)
-    }
-
-    @Test fun startedItemsOpenPlex() = assertNull(plexItems(list, "abc") { it }[0].link)
+    @Test fun linksOpenTheLibraryPage() =
+        assertEquals("plex://libraries/abc/movie/x/2210", plexItems(list, "abc") { it }[0].link)
 }
